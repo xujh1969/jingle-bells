@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {mintAt,harpTimes,climbNotes,uphill,incline,glacier,skips,radius,tongueWindow} from './physics'
-import {iceNormal} from './textures'
+import {iceNormal,iceSheet} from './textures'
 
 export function winterInstruments(scene:T.Scene,soft:T.Texture){
   const brass=new T.MeshStandardMaterial({color:0xfab041,metalness:.72,roughness:.27})
@@ -118,10 +118,16 @@ export function winterInstruments(scene:T.Scene,soft:T.Texture){
   for(const path of paths)part(basin,new T.TubeGeometry(new T.CatmullRomCurve3(path),160,.076,6),blue,0,0,0,1)
   const first=skips[0].hit,last=skips[skips.length-1].hit
   const surface=first.y-radius,mid=(first.x+last.x)/2
-  part(lake,box,enamel,mid+2,surface-.77,first.z,first.x-last.x+6.2,1.45,15)
+  const span=first.x-last.x+6.2
+  part(lake,box,enamel,mid+2,surface-.77,first.z,span,1.45,15)
+  // The sheet takes its own maps: one texture stretched over the whole ice, so
+  // the surface never shows a repeat however long the lake is.
   const sheet=glacierBlue.clone()
-  sheet.transparent=true;sheet.opacity=.48
-  part(lake,tiled(first.x-last.x+6.2,.07,15),sheet,mid+2,surface-.035,first.z,first.x-last.x+6.2,.07,15)
+  const iceMaps=iceSheet(span,15)
+  sheet.map=iceMaps.map;sheet.normalMap=iceMaps.normal;sheet.roughnessMap=iceMaps.rough
+  sheet.roughness=1;sheet.normalScale.set(.55,.55)
+  sheet.transparent=true;sheet.opacity=1
+  part(lake,box,sheet,mid+2,surface-.035,first.z,span,.07,15)
   const floes=new T.InstancedMesh(new T.ConeGeometry(1,1,6),glacierBlue,132)
   const pose=new T.Matrix4()
   for(let i=0;i<floes.count;i++){
