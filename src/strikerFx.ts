@@ -12,6 +12,11 @@ export type Extra={group:T.Group,update:(dt:number,time:number)=>void}
 const FIREWORKS=new Set([13,19,23]),BAT=new Set([20]),SEESAW=new Set([11]),GLOVE=new Set([16])
 const up=new T.Vector3(0,1,0)
 
+// The fireworks are thrown by a drum that stays; the props take its place.
+export function replacesDrum(index:number){
+  return BAT.has(index)||SEESAW.has(index)||GLOVE.has(index)
+}
+
 // Where the ball touches the face, and the directions that frame the shot.
 function frame(index:number){
   const {hit,nx,ny,nz}=strikers[index]

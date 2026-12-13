@@ -2,7 +2,7 @@ import * as T from 'three'
 import {lowerTongue,uphill,radius,runs,strikers,stroke,retreat,tongueWindow} from './physics'
 import {winterInstruments} from './winterInstruments'
 import {waterMap} from './textures'
-import {extraFor,type Extra} from './strikerFx'
+import {extraFor,replacesDrum,type Extra} from './strikerFx'
 
 const gold=new T.MeshStandardMaterial({color:0xffbf51,metalness:.8,roughness:.26})
 const ink=new T.MeshStandardMaterial({color:0x102947,metalness:.38})
@@ -22,16 +22,17 @@ function part(o:T.Object3D,geo:T.BufferGeometry,mat:T.Material,x:number,y:number
   return mesh
 }
 
-export type Striker={stand:T.Group,head:T.Group,wheel:T.Group,flash:T.Sprite,extra?:Extra}
+export type Striker={stand:T.Group,head:T.Group,wheel:T.Group,flash:T.Sprite,extra?:Extra,replaced?:boolean}
 
 // One powered striker. The finale used to build its own copies; the route now
 // carries the whole film, so the rig only lives here.
 function strikerRig(scene:T.Scene,soft:T.Texture,index:number):Striker{
   const {hit,nx,ny,nz}=strikers[index]
-  // A few of them are replaced by a prop of their own, which poses itself.
+  // A few of them are replaced by a prop of their own, which poses itself; the
+  // rest keep their drum, and some of those throw fireworks as well.
   const extra=extraFor(scene,soft,index)
-  if(extra)return {stand:new T.Group(),head:new T.Group(),wheel:new T.Group(),
-    flash:new T.Sprite(new T.SpriteMaterial()),extra}
+  if(extra&&replacesDrum(index))return {stand:new T.Group(),head:new T.Group(),wheel:new T.Group(),
+    flash:new T.Sprite(new T.SpriteMaterial()),extra,replaced:true}
   const stand=new T.Group(),head=new T.Group()
   stand.position.set(hit.x-radius*nx,hit.y-radius*ny,hit.z-radius*nz)
   stand.quaternion.setFromUnitVectors(up,new T.Vector3(nx,ny,nz))
@@ -75,7 +76,7 @@ function strikerRig(scene:T.Scene,soft:T.Texture,index:number):Striker{
   }
   const flash=new T.Sprite(new T.SpriteMaterial({map:soft,blending:T.AdditiveBlending,color:0xffc157,depthWrite:false}))
   flash.scale.setScalar(4);flash.position.y=.2;head.add(flash)
-  return {stand,head,wheel,flash}
+  return {stand,head,wheel,flash,extra:extra??undefined}
 }
 
 // Shared pose, so a copy in another scene stays on the same stroke and retreat.
@@ -83,7 +84,9 @@ function strikerRig(scene:T.Scene,soft:T.Texture,index:number):Striker{
 function poseStriker(rig:Striker,index:number,time:number,origin?:T.Vector3){
   const {stand,head,wheel,flash,extra}=rig
   const {hit,nx,ny,nz,speed}=strikers[index],dt=time-hit.time
-  if(extra){extra.update(dt,time);return}
+  if(extra)extra.update(dt,time)
+  // The prop has already posed itself; there is no drum left to move.
+  if(rig.replaced)return
   // The striker at the foot of the tongue stays for the whole climb and roll-back.
   stand.visible=hit.time===uphill.start
     ?time>tongueWindow.from && time<tongueWindow.to
