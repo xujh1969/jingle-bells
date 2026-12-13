@@ -1,0 +1,6 @@
+node_modules/
+dist/
+*.mp3
+# 本地验证截图与预览视频，不入库
+/*.jpg
+/*.mp4
