@@ -1,14 +1,43 @@
 import {PerspectiveCamera,MathUtils,Vector3} from 'three'
-import {loadCar,gap,switchCar,sample,boards,transfer,radius,relay,cradle,spiral} from './physics'
-import {coda,finaleView} from './finale'
+import {loadCar,gap,switchCar,sample,boards,transfer,radius,relay,cradle,spiral,keys,deflectors,bellows,strikers} from './physics'
+import {coda,finaleView,impact,burst} from './finale'
 // The far plane has to cover the valley behind the keep in the closing wide shot,
 // where the fog is thin enough to show it.
 export const camera=new PerspectiveCamera(47,1,.06,400)
 const look=new Vector3()
+// Every impact kicks the camera. The offset is computed from the impact clock, so
+// a seek or a replay reproduces exactly the same motion.
+const kicks:[number,number][]=[]
+for(const b of boards)kicks.push([b.hit.time,.12])
+for(const k of keys)kicks.push([k.hit.time,.05])
+for(const d of deflectors)kicks.push([d.hit.time,.07])
+for(const b of bellows)kicks.push([b.hit.time,.07])
+for(const s of strikers)kicks.push([s.hit.time,.06])
+for(const [time,power] of [[transfer,.14],[relay,.18],[impact,.2],[burst,.26]])kicks.push([time,power])
+function kickAt(t:number){
+  let power=0
+  for(const [time,amount] of kicks){
+    const dt=t-time
+    if(dt>=0&&dt<.5)power+=amount*Math.exp(-9*dt)
+  }
+  return power
+}
+// The jolt is an angle, not a distance: a fixed offset would vanish in the wide
+// finale shot and swamp the close-ups. 0.0734 is tan(4.2 deg), so power 1 turns
+// the view by 4.2 degrees whatever the camera distance is.
+const aim=new Vector3()
+function applyKick(t:number,target:Vector3){
+  const power=kickAt(t)
+  if(power<1e-4)return
+  const reach=camera.position.distanceTo(target)*power*.0734
+  camera.position.x+=reach*Math.sin(t*61)
+  camera.position.y+=reach*Math.cos(t*53)
+}
 export function frame(t:number){
   // From the coda the same camera carries on into the wide reveal.
   if(t>=coda){
     finaleView(t,camera.position,look)
+    applyKick(t,look)
     camera.lookAt(look)
     return
   }
@@ -95,6 +124,9 @@ export function frame(t:number){
     camera.position.y=MathUtils.lerp(camera.position.y,y+10,landing)
     camera.position.z=MathUtils.lerp(camera.position.z,z+9,landing)
   }
+  // The kick goes on last: the lerps above rewrite the position outright in the
+  // verse and the landing, so anything added earlier would be thrown away there.
+  applyKick(t,aim.set(x,y,z))
   camera.lookAt(x,y,z)
 }
 
