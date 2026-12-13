@@ -4,19 +4,19 @@ import {strikeClear} from './finale'
 
 // The second verse lands on one striker after another, and the plain drum starts
 // to look the same every time. These are the variations: three drums throw a
-// pair of small fireworks, and six others are replaced outright by a prop that
+// pair of small fireworks, and five others are replaced outright by a prop that
 // does the same job to the ball in a different way. None of them touches the
 // trajectory; every pose is a function of the time since the impact.
 
 export type Extra={group:T.Group,update:(dt:number,time:number)=>void}
 
 const FIREWORKS=new Set([13,19,23]),BAT=new Set([20]),SEESAW=new Set([11]),GLOVE=new Set([16])
-const SLING=new Set([12]),CANNON=new Set([18]),MILL=new Set([24])
+const CANNON=new Set([18]),MILL=new Set([24])
 const up=new T.Vector3(0,1,0)
 
 // The fireworks are thrown by a drum that stays; the props take its place.
 export function replacesDrum(index:number){
-  return BAT.has(index)||SEESAW.has(index)||GLOVE.has(index)||SLING.has(index)||CANNON.has(index)||MILL.has(index)
+  return BAT.has(index)||SEESAW.has(index)||GLOVE.has(index)||CANNON.has(index)||MILL.has(index)
 }
 
 // Where the ball touches the face, and the directions that frame the shot.
@@ -227,23 +227,6 @@ function glove(scene:T.Scene,soft:T.Texture,index:number):Extra{
   }}
 }
 
-// A strut of fixed radius, stretched between two points every frame.
-const unit=new T.CylinderGeometry(1,1,1,12)
-function strut(parent:T.Object3D,mat:T.Material,r:number){
-  const mesh=new T.Mesh(unit,mat)
-  mesh.userData.r=r
-  parent.add(mesh)
-  return mesh
-}
-const reach=new T.Vector3()
-function span(mesh:T.Mesh,a:T.Vector3,b:T.Vector3){
-  reach.subVectors(b,a)
-  const length=reach.length()
-  mesh.position.copy(a).addScaledVector(reach,.5)
-  mesh.scale.set(mesh.userData.r,length,mesh.userData.r)
-  mesh.quaternion.setFromUnitVectors(up,reach.normalize())
-}
-
 // A snow cannon. The ball drops into the mouth of the barrel, and the charge
 // throws it back out with a flash at the muzzle, a column of smoke and a spray
 // of snow. The barrel kicks down into its carriage and settles.
@@ -352,66 +335,6 @@ function cannon(scene:T.Scene,soft:T.Texture,index:number):Extra{
   }}
 }
 
-// A slingshot. Its pull is lined up with the way the ball leaves, so the pouch
-// sits behind the ball and the fork ahead of it. The pouch is drawn back while
-// the ball falls in, the bands let go at the impact, and the pouch follows the
-// ball through the fork and rings to rest.
-function slingshot(scene:T.Scene,soft:T.Texture,index:number):Extra{
-  const {hit,out}=strikers[index]
-  const centre=new T.Vector3(hit.x,hit.y,hit.z)
-  const exit=new T.Vector3(out.vx,out.vy,out.vz).normalize()
-  // The fork spreads across the screen, square to the way the ball leaves.
-  const spread=new T.Vector3().crossVectors(new T.Vector3(0,0,1),exit).normalize()
-  // Away from the camera, so the fork joins up behind the ball's path.
-  const back=new T.Vector3().crossVectors(spread,exit).normalize()
-  if(back.z>0)back.negate()
-  const group=new T.Group()
-  scene.add(group)
-  const wood=new T.MeshStandardMaterial({color:0x8a4a2a,roughness:.7})
-  const leather=new T.MeshStandardMaterial({color:0x5d3520,roughness:.85})
-  const rubber=new T.MeshStandardMaterial({color:0xc21f3a,roughness:.5})
-  const brass=new T.MeshStandardMaterial({color:0xffbf51,metalness:.8,roughness:.26})
-  const dark=new T.MeshStandardMaterial({color:0x102947,metalness:.38})
-  const ahead=1.7,gap=1.3,joint=1.15
-  const fork=centre.clone().addScaledVector(exit,ahead)
-  const crown=fork.clone().addScaledVector(back,joint)
-  const tips=[-1,1].map(side=>fork.clone().addScaledVector(spread,side*gap))
-  for(const tip of tips){
-    span(strut(group,wood,.12),crown,tip)
-    const cap=new T.Mesh(new T.SphereGeometry(.17,14,10),brass)
-    cap.position.copy(tip);group.add(cap)
-  }
-  const foot=crown.clone().add(new T.Vector3(0,-2.5,0))
-  span(strut(group,wood,.16),crown,foot)
-  const base=new T.Mesh(new T.CylinderGeometry(.74,.86,.2,24),dark)
-  base.position.copy(foot);base.position.y-=.1;group.add(base)
-  const sling=new T.Group()
-  sling.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(spread,exit,back))
-  group.add(sling)
-  const patch=new T.Mesh(new T.BoxGeometry(1.04,.1,.62),leather)
-  patch.position.y=-(radius+.09);sling.add(patch)
-  // A strap round the back of the ball, so the pouch reads as a cradle.
-  const cradle=new T.Mesh(new T.TorusGeometry(radius+.07,.045,8,28,Math.PI),leather)
-  cradle.rotation.z=Math.PI;sling.add(cradle)
-  const bands=tips.map(()=>strut(group,rubber,.055))
-  const eyelet=[new T.Vector3(),new T.Vector3()]
-  const draw=1.6,tau=.5
-  // The pouch hangs between the tips once it has let go, and on the way it has to
-  // stay behind the ball, so it follows it more slowly than the ball leaves.
-  const rest=ahead+radius+.09
-  const travel=(dt:number)=>dt<0?-draw*(1-Math.exp(dt/tau)):rest*(1-Math.exp(-2*dt)*Math.cos(3.6*dt))
-  return {group,update(dt){
-    group.visible=dt>-4.2&&dt<4.6
-    if(!group.visible)return
-    sling.position.copy(centre).addScaledVector(exit,travel(dt))
-    if(dt>0)sling.position.addScaledVector(spread,.12*Math.exp(-3*dt)*Math.sin(17*dt))
-    for(let i=0;i<2;i++){
-      eyelet[i].copy(sling.position).addScaledVector(spread,(i?1:-1)*.5).addScaledVector(exit,-(radius+.09))
-      span(bands[i],tips[i],eyelet[i])
-    }
-  }}
-}
-
 // A windmill. The blades never stop turning: one of them is passing under the
 // ball at the moment of impact, moving the way the ball leaves, and it carries
 // on round while the ball flies clear of it.
@@ -474,7 +397,6 @@ export function extraFor(scene:T.Scene,soft:T.Texture,index:number):Extra|null{
   if(BAT.has(index))return bat(scene,index)
   if(SEESAW.has(index))return seesaw(scene,soft,index)
   if(GLOVE.has(index))return glove(scene,soft,index)
-  if(SLING.has(index))return slingshot(scene,soft,index)
   if(CANNON.has(index))return cannon(scene,soft,index)
   if(MILL.has(index))return windmill(scene,soft,index)
   return null

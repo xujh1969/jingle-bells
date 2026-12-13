@@ -10,13 +10,17 @@ h1{font:italic 500 clamp(46px,8.4vw,126px)/1 Georgia,serif;margin:10px 0 12px;le
 small{font:500 13px sans-serif;letter-spacing:.55em;padding-left:.55em}
 i{display:flex;align-items:center;justify-content:center;gap:14px;color:#ffce73;font-size:22px}
 i:before,i:after{content:'';height:1px;width:82px;background:linear-gradient(90deg,transparent,#ffce73)}i:after{transform:rotate(180deg)}
-#play{position:absolute;bottom:max(10%,28px);left:50%;transform:translateX(-50%);pointer-events:auto;border-radius:40px;border:1px solid #ffebb3;background:linear-gradient(#fff2c8,#ffc567);box-shadow:0 5px 35px #ff9c4733,0 3px 16px #02123266;color:#44240d;font:bold 15px sans-serif;letter-spacing:3px;padding:16px 30px;white-space:nowrap;cursor:pointer}
+#controls{position:absolute;bottom:max(10%,28px);left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:14px;pointer-events:none}
+#controls button{pointer-events:auto}
+#play{border-radius:40px;border:1px solid #ffebb3;background:linear-gradient(#fff2c8,#ffc567);box-shadow:0 5px 35px #ff9c4733,0 3px 16px #02123266;color:#44240d;font:bold 15px sans-serif;letter-spacing:3px;padding:16px 30px;white-space:nowrap;cursor:pointer}
+#record{background:#0c1939d9;color:#ffe1a1;border:1px solid #ffdc9266;border-radius:30px;padding:10px 20px;font:14px system-ui;letter-spacing:2px;cursor:pointer}
+#record:hover{background:#23375a}
 button:hover{filter:brightness(1.12)}button:disabled{cursor:wait}
 #custom,dialog button{pointer-events:auto;cursor:pointer;background:#0c1939d9;color:#ffe1a1;border:1px solid #ffdc9266;border-radius:30px;padding:10px 18px;font:14px system-ui}
 #custom{position:absolute;bottom:max(5%,16px);right:max(5%,12px);letter-spacing:2px}
 #custom:hover,dialog button:hover{background:#23375a}
 /* 触屏设备给底部工具条和手势区留出余量 */
-@media (pointer:coarse){#play{bottom:max(14%,36px)}#custom{bottom:max(8%,22px)}}
+@media (pointer:coarse){#controls{bottom:max(14%,36px)}#custom{bottom:max(8%,22px)}}
 dialog{width:min(400px,92vw);padding:30px;border-radius:22px;border:1px solid #ffe0a557;background:linear-gradient(150deg,#182c50,#09132c);color:#ffedc8;box-shadow:0 20px 70px #010719aa;font:14px/1.6 system-ui}
 dialog::backdrop{background:#020817aa;backdrop-filter:blur(7px)}
 dialog h2{margin:0 0 20px;font:500 22px Georgia,serif;letter-spacing:2px}
@@ -40,7 +44,7 @@ output{display:block;margin-top:10px;color:#d1ddf7;font-size:13px}
 #fill{position:absolute;left:0;top:9px;height:4px;width:0;border-radius:2px;background:linear-gradient(90deg,#ffb04a,#fff2c8)}
 #marks i{position:absolute;top:6px;width:2px;height:10px;background:#ffe0a5aa}
 #chapter{flex:none;min-width:10em;text-align:right;font:12px system-ui;letter-spacing:2px;color:#ffe1a1;text-shadow:0 2px 10px #040e2c}
-</style></head><body><main><header><i>✦</i><h1>Jingle Bells</h1><small>雪夜铃音</small></header><button id="play" disabled>准备场景…</button><button id="custom" hidden>定制</button></main>
+</style></head><body><main><header><i>✦</i><h1>Jingle Bells</h1><small>雪夜铃音</small></header><div id="controls"><button id="play" disabled>准备场景…</button><button id="record" hidden>导出录像</button></div><button id="custom" hidden>定制</button></main>
 <dialog aria-labelledby="gift-heading"><form>
 <button type="button" id="close" aria-label="关闭">×</button>
 <h2 id="gift-heading">✦ 定制烟花祝福</h2>

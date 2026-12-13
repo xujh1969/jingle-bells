@@ -26,6 +26,17 @@ reverb.buffer=impulse(2.1)
 const wet=context.createGain()
 wet.gain.value=.25
 reverb.connect(wet).connect(context.destination)
+// While a film is being recorded, the whole mix is mirrored into the recorder's
+// own destination, so the file carries exactly what the speakers hear: the dry
+// song, the struck notes and the reverb tail.
+let tap:MediaStreamAudioDestinationNode|null=null
+export function recordingStream():MediaStream{
+  if(!tap){
+    tap=context.createMediaStreamDestination()
+    wet.connect(tap)
+  }
+  return tap.stream
+}
 // Where the ball sits on screen at the moment of a hit decides its stereo position.
 // The follow camera keeps the ball near the middle, so the offset is widened to
 // stay audible; the direction is still the real on-screen one.
@@ -52,11 +63,13 @@ export async function play(from=0,onlyFinale=false){
   const output=context.createGain()
   output.connect(context.destination)
   output.connect(reverb)
+  if(tap)output.connect(tap)
   bus=output
   const source=context.createBufferSource(),gain=context.createGain()
   source.buffer=await ready
   // The recording stays dry; only the synthesised hits go through the reverb bus.
   source.connect(gain).connect(context.destination)
+  if(tap)gain.connect(tap)
   const start=context.currentTime+.08
   gain.gain.setValueAtTime(onlyFinale?0:.8,start)
   if(onlyFinale)gain.gain.linearRampToValueAtTime(.8,start+.16)

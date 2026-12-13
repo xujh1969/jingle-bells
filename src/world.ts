@@ -5,7 +5,7 @@ import {solstice} from './solstice'
 import {clockwork} from './clockwork'
 import {snowCover} from './snow'
 import {snowMaps,brushedMap,paneMap} from './textures'
-import {chute,chime,loadCar,travel,gap,drop,lid,pop,compression,length,slope,radius,boards,drums,perch,g,keys,keyWidth,keyLength,deflectors,rimRadius,rider,sledX,wreath,tray} from './physics'
+import {chute,chime,loadCar,travel,gap,drop,lid,pop,compression,length,slope,radius,boards,drums,perch,g,keys,keyWidth,keyLength,deflectors,rimRadius,rider,sledX,wreath,tray,give,transfer} from './physics'
 
 export function world(renderer:T.WebGLRenderer){
   const scene=new T.Scene()
@@ -87,6 +87,14 @@ export function world(renderer:T.WebGLRenderer){
   }
   function add(parent:T.Object3D,geo:T.BufferGeometry,m:T.Material,x:number,y:number,z:number,w:number,h=w,d=w){
     const o=new T.Mesh(geo,m);o.scale.set(w,h,d);o.position.set(x,y,z);parent.add(o);return o
+  }
+  // A body that gives under the ball keeps its rest pose in the static bake; its
+  // instances are rewritten while it is moving.
+  const struckBodies:{time:number,speed:number,normal:T.Vector3}[]=[]
+  function struck(o:T.Object3D,time:number,speed:number,normal:T.Vector3){
+    const id=struckBodies.length
+    struckBodies.push({time,speed,normal})
+    o.traverse(m=>{if(m instanceof T.Mesh)m.userData.struck=id})
   }
   const frost=mat(0x42649c),forest=mat(0x041429),rock=mat(0x152b4f)
   // The moon never moves and the valley is static, so the cast shadows are baked
@@ -424,11 +432,13 @@ export function world(renderer:T.WebGLRenderer){
       }
       add(o,box,gold,0,-2.75,0,2.74,.16,.82)
     }
+    struck(o,p.hit.time,p.hit.vx*Math.sin(p.tilt)-p.hit.vy*Math.cos(p.tilt),
+      new T.Vector3(-Math.sin(p.tilt),Math.cos(p.tilt),0))
   }
   // Enamel music-box keys above tuned brass resonators.
   const face=new RoundedBoxGeometry(keyWidth,.17,keyLength,3,.055)
   const ivory=mat(0xffe7b5,.28,.32)
-  const pulses=keys.map(({x,y,z,bank,hz,hit,impulse},i)=>{
+  const pulses=keys.map(({x,y,z,bank,hz,hit,impulse,e},i)=>{
     const o=group(x,y,z)
     o.rotation.x=bank
     const trim=i%2?pine:red
@@ -464,6 +474,7 @@ export function world(renderer:T.WebGLRenderer){
       }
     }
     add(root,disc,gold,x,y-.9,z,.23,.18,.23)
+    struck(o,hit.time,impulse/(1+e),new T.Vector3(0,Math.cos(bank),Math.sin(bank)))
     const flash=glow(scene,x,y+.1,z,2.9,0xffac3d)
     return (t:number)=>{
       const age=t-hit.time
@@ -532,7 +543,7 @@ export function world(renderer:T.WebGLRenderer){
   }
   add(gate,sphere,gold,0,1.73,-.34,.15)
   const up=new T.Vector3(0,1,0)
-  const padsFlash=deflectors.map(({x,y,z,nx,ny,nz,hit},i)=>{
+  const padsFlash=deflectors.map(({x,y,z,nx,ny,nz,hit,e,impulse},i)=>{
     const o=group(x,y,z)
     o.quaternion.setFromUnitVectors(up,new T.Vector3(nx,ny,nz))
     const finish=i%2?red:pine
@@ -550,6 +561,7 @@ export function world(renderer:T.WebGLRenderer){
     add(root,disc,ink,bx,by,(bz-3)/2,.145,bz+3,.145).rotation.x=Math.PI/2
     add(root,disc,gold,bx,by,bz-.54,.22,.15,.22).rotation.x=Math.PI/2
     add(root,disc,ink,bx,by-23,-3,.24,46,.24)
+    struck(o,hit.time,impulse/(1+e),new T.Vector3(nx,ny,nz))
     const pulse=glow(scene,x+.14*nx,y+.14*ny,z+.14*nz,3.7)
     return (t:number)=>{
       const dt=t-hit.time
@@ -562,6 +574,7 @@ export function world(renderer:T.WebGLRenderer){
   add(stand,box,pine,0,-.23,0,.27,.24,1.06)
   add(stand,disc,ink,0,-10,0,.12,19.3,.12)
   for(let j=0;j<4;j++)add(stand,disc,gold,0,-.4-j*.17,0,.23,.08,.23)
+  struck(stand,transfer,3,new T.Vector3(0,1,0))
   // Batch static geometry by shape and finish.
   root.updateMatrixWorld()
   const batches=new Map<string,T.Mesh[]>()
@@ -577,12 +590,41 @@ export function world(renderer:T.WebGLRenderer){
     if(!batches.has(key)) batches.set(key,[])
     batches.get(key)!.push(o)
   })
+  const struckInstances=struckBodies.map(()=>[] as {base:T.Matrix4,mesh:T.InstancedMesh,index:number}[])
   for(const list of batches.values()){
     const m=new T.InstancedMesh(list[0].geometry,list[0].material,list.length)
     m.matrixAutoUpdate=false
     m.layers.mask=list[0].layers.mask
     m.castShadow=m.receiveShadow=m.layers.isEnabled(0)
-    list.forEach((o,i)=>m.setMatrixAt(i,o.matrixWorld));scene.add(m)
+    let gives=false
+    list.forEach((o,i)=>{
+      m.setMatrixAt(i,o.matrixWorld)
+      const id=o.userData.struck
+      if(id===undefined)return
+      struckInstances[id].push({base:o.matrixWorld.clone(),mesh:m,index:i})
+      gives=true
+    })
+    // A body that gives under the ball must not be culled while it is displaced.
+    if(gives){m.computeBoundingSphere();m.boundingSphere!.radius+=.5}
+    scene.add(m)
+  }
+  const applied=new Float32Array(struckBodies.length)
+  const shifted=new T.Matrix4()
+  function animateStruck(t:number){
+    for(let i=0;i<struckBodies.length;i++){
+      const {time,speed,normal}=struckBodies[i]
+      const d=give(t-time,speed)
+      if(d===applied[i])continue
+      applied[i]=d
+      for(const {base,mesh,index} of struckInstances[i]){
+        shifted.copy(base)
+        shifted.elements[12]+=normal.x*d
+        shifted.elements[13]+=normal.y*d
+        shifted.elements[14]+=normal.z*d
+        mesh.setMatrixAt(index,shifted)
+        mesh.instanceMatrix.needsUpdate=true
+      }
+    }
   }
   const flakes=new T.BufferGeometry()
   const coords=[]
@@ -697,6 +739,7 @@ export function world(renderer:T.WebGLRenderer){
     animateClock(t)
     animateTree(t)
     ride.animate(t)
+    animateStruck(t)
     const run=Math.max(0,Math.min(1,(t-49)*2))
     mintGlow.material.opacity=.8+run*.45
     mint.material.emissiveIntensity=1+run*.9

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {drums,length,radius,slope} from './physics'
+import {drums,give,length,radius,slope} from './physics'
 import {snowMaps} from './textures'
 
 // The contact plane is the resting height of the membrane beneath the powder.
@@ -51,6 +51,11 @@ export function snowCover(scene:T.Scene){
     let previous=-Infinity
     return (t:number,distance:number)=>{
       const age=drum?t-drum.hit.time:0
+      // The drum gives under the ball, and the powder goes down with it.
+      if(drum){
+        const press=give(age,10*impact)
+        mesh.position.set(x-Math.sin(tilt)*press,y+Math.cos(tilt)*press,0)
+      }
       const progress=drum?(age<0?-1:Math.min(.56,age)):Math.min(length,distance)
       if(progress===previous)return
       // Only the moving tip of the track changes. Include the old tip on seek/replay.

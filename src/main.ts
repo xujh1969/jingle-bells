@@ -3,7 +3,7 @@ import {depthOfField} from './focus'
 import {world} from './world'
 import {camera,frame} from './camera'
 import {switchCar,mintAt,mintSpin,lid,boards,keys,deflectors,bellows,lift,relay,rubyAt,rubySpin,glide,goldAt,blueAt,transfer,launch,slope,radius,catchTime,hook,chute,strikers as strikerHits} from './physics'
-import {play,pause,resume,ready} from './audio'
+import {play,pause,resume,ready,recordingStream} from './audio'
 import {finale,coda,burst,strikeClear} from './finale'
 import {readGift,setupGift} from './gift'
 const params=new URLSearchParams(location.search)
@@ -16,7 +16,8 @@ const custom=setupGift()
 const gift=readGift()
 const onlyFinale=params.get('finale')==='1'
 const seek=Math.max(0,Number(params.get('t')||0))
-const ui=document.querySelector('main')!,btn=document.querySelector<HTMLButtonElement>('#play')!
+const ui=document.querySelector('main')!,btn=document.querySelector<HTMLButtonElement>('#play')!,
+  recordBtn=document.querySelector<HTMLButtonElement>('#record')!
 const bar=document.querySelector<HTMLElement>('#bar')!,pauseBtn=document.querySelector<HTMLButtonElement>('#pause')!,
   track=document.querySelector<HTMLElement>('#track')!,fill=document.querySelector<HTMLElement>('#fill')!,
   marks=document.querySelector<HTMLElement>('#marks')!,chapter=document.querySelector<HTMLElement>('#chapter')!,
@@ -126,8 +127,39 @@ window.visualViewport?.addEventListener('resize',resize)
 // Playback. A seek restarts the source and re-schedules the notes, so the film
 // stays a pure function of time and every jump lands on the same picture.
 let generation=0,playing=false,paused=false,finish=0,firstPlay=true
-async function start(from:number){
+// A recording is a real-time capture of the canvas and of the same audio mix.
+// The film is a pure function of time, so the file is a faithful copy of the
+// run: it starts with the playback and is saved when the song ends. MP4 where
+// the browser can encode it, WebM otherwise.
+let recorder:MediaRecorder|null=null,recorded:Blob[]=[]
+function beginRecording(){
+  const canvas=renderer.domElement
+  const mixed=new MediaStream([...canvas.captureStream(60).getVideoTracks(),
+    ...recordingStream().getAudioTracks()])
+  const mime=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4',
+    'video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']
+    .find(kind=>MediaRecorder.isTypeSupported(kind))
+  recorded=[]
+  recorder=new MediaRecorder(mixed,{mimeType:mime,videoBitsPerSecond:12e6})
+  recorder.ondataavailable=e=>{if(e.data.size)recorded.push(e.data)}
+  recorder.start(1000)
+}
+function saveRecording(){
+  const rec=recorder
+  recorder=null
+  if(!rec||rec.state==='inactive')return
+  rec.onstop=()=>{
+    const link=document.createElement('a')
+    link.href=URL.createObjectURL(new Blob(recorded,{type:rec.mimeType}))
+    link.download='jingle-bells.'+(rec.mimeType.includes('mp4')?'mp4':'webm')
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),10000)
+  }
+  rec.stop()
+}
+async function start(from:number,exportFilm=false){
   const mine=++generation
+  if(exportFilm)beginRecording()
   const clock=await play(from,onlyFinale)
   if(mine!==generation)return
   finish=(await ready).duration-(onlyFinale?coda:0)
@@ -144,18 +176,20 @@ async function start(from:number){
     fill.style.width=(100*Math.min(1,film/total))+'%'
     let name=chapters[0][0]
     for(const [label,at] of chapters)if(film>=at)name=label
-    chapter.textContent=name
+    chapter.textContent=(recorder?'● ':'')+name
     if(t<finish)requestAnimationFrame(tick)
     else{
       playing=false
       bar.hidden=true;barToggle.hidden=true
       ui.hidden=false;custom.hidden=false;btn.disabled=false;btn.textContent='↻  再听一次'
+      recordBtn.disabled=false
+      if(exportFilm)saveRecording()
     }
   }
   tick()
 }
 function togglePause(){
-  if(!playing)return
+  if(!playing||recorder)return
   paused=!paused
   pauseBtn.textContent=paused?'▶':'❚❚'
   void(paused?pause():resume())
@@ -165,7 +199,7 @@ addEventListener('keydown',e=>{
   if(e.code==='Space'&&playing){e.preventDefault();togglePause()}
 })
 track.onclick=e=>{
-  if(!playing)return
+  if(!playing||recorder)return
   const box=track.getBoundingClientRect()
   const u=Math.max(0,Math.min(1,(e.clientX-box.left)/box.width))
   start(Math.max(0,u*(finish+(onlyFinale?coda:0))-(onlyFinale?coda:0)))
@@ -175,6 +209,11 @@ btn.onclick=()=>{
   btn.disabled=true
   void start(firstPlay?seek:0)
   firstPlay=false
+}
+recordBtn.onclick=()=>{
+  custom.hidden=true
+  recordBtn.disabled=true
+  void start(0,true)
 }
 async function init(){
   btn.textContent='加载音乐…'
@@ -200,5 +239,7 @@ async function init(){
   }
   draw(onlyFinale?coda:0)
   btn.textContent='▶  开始演奏';btn.disabled=false
+  if(typeof MediaRecorder!=='undefined'&&
+    typeof HTMLCanvasElement.prototype.captureStream==='function')recordBtn.hidden=false
 }
 init().catch(()=>btn.textContent='音乐加载失败，请刷新')

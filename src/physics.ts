@@ -298,6 +298,14 @@ function beat(t:number,vy:number,vx=-7,vz=0,hz=523.25){
 export function stroke(dt:number,speed:number){
   return speed*dt*Math.exp(-55*dt*dt)
 }
+// A struck body gives under the ball and springs back. The offset along its own
+// normal, from the time since the impact and the speed at which the ball met it.
+// The deepest sink is about two thirds of the amplitude, at 57 ms, and the ring
+// has died away by 1.2 s.
+export function give(dt:number,speed:number){
+  if(dt<=0||dt>1.2)return 0
+  return -Math.min(.2,.07+.011*speed)*Math.exp(-7*dt)*Math.sin(22*dt)
+}
 function rail(finish:number,kind:'river'|'loop'|'spiral'){
   const origin=rolling,start=origin.time,v=-origin.vx,N=1024
   const tau=2*Math.PI
