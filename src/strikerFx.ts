@@ -352,84 +352,62 @@ function cannon(scene:T.Scene,soft:T.Texture,index:number):Extra{
   }}
 }
 
-// A slingshot at the top of a slanted trough. The ball drops into the trough and
-// lands against the pouch of a rubber band that is anchored on the rails at the
-// top end and drawn taut down the trough. The band lets go and fires the ball up
-// the trough and out of the top.
+// A slingshot. Its pull is lined up with the way the ball leaves, so the pouch
+// sits behind the ball and the fork ahead of it. The pouch is drawn back while
+// the ball falls in, the bands let go at the impact, and the pouch follows the
+// ball through the fork and rings to rest.
 function slingshot(scene:T.Scene,soft:T.Texture,index:number):Extra{
-  const {n}=frame(index)
   const {hit,out}=strikers[index]
   const centre=new T.Vector3(hit.x,hit.y,hit.z)
-  // The trough runs along the chord of the ball's own arc up to its top end, so
-  // the ball rides the floor all the way instead of sinking into it.
-  const glide=.16
-  const exit=new T.Vector3(out.vx,out.vy-4.905*glide,out.vz).normalize()
-  // It opens towards the way the ball comes in, so the ball drops straight in.
-  const open=new T.Vector3().copy(n).addScaledVector(exit,-n.dot(exit)).normalize()
-  const side=new T.Vector3().crossVectors(open,exit).normalize()
-  const back=open.clone().negate()
+  const exit=new T.Vector3(out.vx,out.vy,out.vz).normalize()
+  // The fork spreads across the screen, square to the way the ball leaves.
+  const spread=new T.Vector3().crossVectors(new T.Vector3(0,0,1),exit).normalize()
+  // Away from the camera, so the fork joins up behind the ball's path.
+  const back=new T.Vector3().crossVectors(spread,exit).normalize()
+  if(back.z>0)back.negate()
   const group=new T.Group()
   scene.add(group)
-  const wood=new T.MeshStandardMaterial({color:0x8a4a2a,roughness:.7,side:T.DoubleSide})
+  const wood=new T.MeshStandardMaterial({color:0x8a4a2a,roughness:.7})
   const leather=new T.MeshStandardMaterial({color:0x5d3520,roughness:.85})
   const rubber=new T.MeshStandardMaterial({color:0xc21f3a,roughness:.5})
   const brass=new T.MeshStandardMaterial({color:0xffbf51,metalness:.8,roughness:.26})
   const dark=new T.MeshStandardMaterial({color:0x102947,metalness:.38})
-  // A wide, shallow channel: the ball sits on its floor with its top half clear.
-  const rho=1.1,sweep=1.08,foot=-2.4,top=1.2
-  const axis=centre.clone().addScaledVector(open,rho-radius)
-  const trough=new T.Mesh(new T.CylinderGeometry(rho,rho,top-foot,40,1,true,-sweep,2*sweep),wood)
-  trough.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(side,exit,back))
-  trough.position.copy(axis).addScaledVector(exit,(foot+top)/2)
-  group.add(trough)
-  const rim=(s:number,sign:number)=>axis.clone().addScaledVector(exit,s)
-    .addScaledVector(side,sign*rho*Math.sin(sweep)).addScaledVector(back,rho*Math.cos(sweep))
-  for(const sign of [-1,1])span(strut(group,brass,.06),rim(foot,sign),rim(top,sign))
-  for(const s of [foot,top]){
-    const arc=new T.Mesh(new T.TorusGeometry(rho,.06,8,28,2*sweep),brass)
-    arc.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(side,back,exit.clone().negate()))
-    arc.rotateZ(Math.PI/2-sweep)
-    arc.position.copy(axis).addScaledVector(exit,s)
-    group.add(arc)
+  const ahead=1.7,gap=1.3,joint=1.15
+  const fork=centre.clone().addScaledVector(exit,ahead)
+  const crown=fork.clone().addScaledVector(back,joint)
+  const tips=[-1,1].map(side=>fork.clone().addScaledVector(spread,side*gap))
+  for(const tip of tips){
+    span(strut(group,wood,.12),crown,tip)
+    const cap=new T.Mesh(new T.SphereGeometry(.17,14,10),brass)
+    cap.position.copy(tip);group.add(cap)
   }
-  // Two posts on the rails at the top end carry the band.
-  const anchors=[-1,1].map(sign=>{
-    const rail=rim(top-.15,sign)
-    const head=rail.clone().addScaledVector(open,.55)
-    span(strut(group,dark,.07),rail,head)
-    const cap=new T.Mesh(new T.SphereGeometry(.12,14,10),brass)
-    cap.position.copy(head);group.add(cap)
-    return head
-  })
-  const brace=centre.clone().addScaledVector(exit,-.9).addScaledVector(back,radius+.1)
-  const leg=brace.clone().add(new T.Vector3(0,-2.3,0))
-  span(strut(group,dark,.17),brace,leg)
-  const base=new T.Mesh(new T.CylinderGeometry(.74,.86,.2,24),brass)
-  base.position.copy(leg);base.position.y-=.1;group.add(base)
+  const foot=crown.clone().add(new T.Vector3(0,-2.5,0))
+  span(strut(group,wood,.16),crown,foot)
+  const base=new T.Mesh(new T.CylinderGeometry(.74,.86,.2,24),dark)
+  base.position.copy(foot);base.position.y-=.1;group.add(base)
   const sling=new T.Group()
-  sling.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(side,exit,back))
+  sling.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(spread,exit,back))
   group.add(sling)
-  const patch=new T.Mesh(new T.BoxGeometry(.9,.08,.5),leather)
-  patch.position.y=-(radius+.07);sling.add(patch)
+  const patch=new T.Mesh(new T.BoxGeometry(1.04,.1,.62),leather)
+  patch.position.y=-(radius+.09);sling.add(patch)
   // A strap round the back of the ball, so the pouch reads as a cradle.
-  const cradle=new T.Mesh(new T.TorusGeometry(radius+.05,.04,8,28,Math.PI),leather)
+  const cradle=new T.Mesh(new T.TorusGeometry(radius+.07,.045,8,28,Math.PI),leather)
   cradle.rotation.z=Math.PI;sling.add(cradle)
-  const bands=anchors.map(()=>strut(group,rubber,.05))
+  const bands=tips.map(()=>strut(group,rubber,.055))
   const eyelet=[new T.Vector3(),new T.Vector3()]
   const draw=1.6,tau=.5
-  // The pouch comes to rest just below the posts, still inside the trough, and on
-  // the way it has to stay behind the ball, so it follows it more slowly than
-  // the ball leaves.
-  const rest=top-.58+radius+.07
+  // The pouch hangs between the tips once it has let go, and on the way it has to
+  // stay behind the ball, so it follows it more slowly than the ball leaves.
+  const rest=ahead+radius+.09
   const travel=(dt:number)=>dt<0?-draw*(1-Math.exp(dt/tau)):rest*(1-Math.exp(-2*dt)*Math.cos(3.6*dt))
   return {group,update(dt){
     group.visible=dt>-4.2&&dt<4.6
     if(!group.visible)return
     sling.position.copy(centre).addScaledVector(exit,travel(dt))
-    if(dt>0)sling.position.addScaledVector(side,.1*Math.exp(-3*dt)*Math.sin(17*dt))
+    if(dt>0)sling.position.addScaledVector(spread,.12*Math.exp(-3*dt)*Math.sin(17*dt))
     for(let i=0;i<2;i++){
-      eyelet[i].copy(sling.position).addScaledVector(side,(i?1:-1)*.42).addScaledVector(open,.1).addScaledVector(exit,-(radius+.07))
-      span(bands[i],anchors[i],eyelet[i])
+      eyelet[i].copy(sling.position).addScaledVector(spread,(i?1:-1)*.5).addScaledVector(exit,-(radius+.09))
+      span(bands[i],tips[i],eyelet[i])
     }
   }}
 }
