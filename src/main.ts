@@ -94,13 +94,19 @@ function draw(t:number){
   if(t>=strikeClear)for(const {stand} of tail)stand.visible=false
   frame(t);sky.position.copy(camera.position);render(subject)
 }
+// Phone browsers lay the page out in a viewport that can be taller than what is
+// visible, so both the canvas and the overlay are sized from the visible area.
+const dynamic=CSS.supports('height','100dvh')
 function resize(){
+  const w=document.documentElement.clientWidth,h=document.documentElement.clientHeight
+  if(!dynamic)document.documentElement.style.setProperty('--vh',Math.min(h,innerHeight)+'px')
   renderer.setPixelRatio(Math.min(1.5,devicePixelRatio))
-  renderer.setSize(innerWidth,innerHeight)
-  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();draw(time)
+  renderer.setSize(w,h)
+  camera.aspect=w/h;camera.updateProjectionMatrix();draw(time)
 }
 resize()
 window.onresize=resize
+window.visualViewport?.addEventListener('resize',resize)
 btn.onclick=async()=>{
   custom.hidden=true
   btn.disabled=true

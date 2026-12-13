@@ -3,17 +3,19 @@
 <title>Jingle Bells · 雪夜铃音</title>
 <style>
 *{box-sizing:border-box}body{background:#071329;color:#fff1cb;margin:0;overflow:hidden;font-family:Georgia,serif}
-canvas{display:block}main{position:fixed;inset:0;text-align:center;pointer-events:none;background:radial-gradient(ellipse,transparent 45%,#02082266)}
+canvas{display:block}main{position:fixed;top:0;left:0;width:100%;height:var(--vh,100dvh);text-align:center;pointer-events:none;background:radial-gradient(ellipse,transparent 45%,#02082266)}
 header{position:absolute;top:9%;width:100%;text-shadow:0 4px 22px #040e2c}
 h1{font:italic 500 clamp(46px,8.4vw,126px)/1 Georgia,serif;margin:10px 0 12px;letter-spacing:-.05em}
 small{font:500 13px sans-serif;letter-spacing:.55em;padding-left:.55em}
 i{display:flex;align-items:center;justify-content:center;gap:14px;color:#ffce73;font-size:22px}
 i:before,i:after{content:'';height:1px;width:82px;background:linear-gradient(90deg,transparent,#ffce73)}i:after{transform:rotate(180deg)}
-#play{position:absolute;bottom:10%;left:50%;transform:translateX(-50%);pointer-events:auto;border-radius:40px;border:1px solid #ffebb3;background:linear-gradient(#fff2c8,#ffc567);box-shadow:0 5px 35px #ff9c4733,0 3px 16px #02123266;color:#44240d;font:bold 15px sans-serif;letter-spacing:3px;padding:16px 30px;white-space:nowrap;cursor:pointer}
+#play{position:absolute;bottom:max(10%,28px);left:50%;transform:translateX(-50%);pointer-events:auto;border-radius:40px;border:1px solid #ffebb3;background:linear-gradient(#fff2c8,#ffc567);box-shadow:0 5px 35px #ff9c4733,0 3px 16px #02123266;color:#44240d;font:bold 15px sans-serif;letter-spacing:3px;padding:16px 30px;white-space:nowrap;cursor:pointer}
 button:hover{filter:brightness(1.12)}button:disabled{cursor:wait}
 #custom,dialog button{pointer-events:auto;cursor:pointer;background:#0c1939d9;color:#ffe1a1;border:1px solid #ffdc9266;border-radius:30px;padding:10px 18px;font:14px system-ui}
-#custom{position:absolute;bottom:5%;right:5%;letter-spacing:2px}
+#custom{position:absolute;bottom:max(5%,16px);right:max(5%,12px);letter-spacing:2px}
 #custom:hover,dialog button:hover{background:#23375a}
+/* 触屏设备给底部工具条和手势区留出余量 */
+@media (pointer:coarse){#play{bottom:max(14%,36px)}#custom{bottom:max(8%,22px)}}
 dialog{width:min(400px,92vw);padding:30px;border-radius:22px;border:1px solid #ffe0a557;background:linear-gradient(150deg,#182c50,#09132c);color:#ffedc8;box-shadow:0 20px 70px #010719aa;font:14px/1.6 system-ui}
 dialog::backdrop{background:#020817aa;backdrop-filter:blur(7px)}
 dialog h2{margin:0 0 20px;font:500 22px Georgia,serif;letter-spacing:2px}
