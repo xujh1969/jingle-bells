@@ -4,6 +4,7 @@ import {nightRide} from './nightRide'
 import {solstice} from './solstice'
 import {clockwork} from './clockwork'
 import {snowCover} from './snow'
+import {snowMaps,brushedMap,paneMap} from './textures'
 import {chute,chime,loadCar,travel,gap,drop,lid,pop,compression,length,slope,radius,boards,drums,perch,g,keys,keyWidth,keyLength,deflectors,rimRadius,rider,sledX,wreath,tray} from './physics'
 
 export function world(renderer:T.WebGLRenderer){
@@ -31,15 +32,23 @@ export function world(renderer:T.WebGLRenderer){
   env.dispose()
   scene.environmentIntensity=.34
   const sky=new T.Mesh(new T.SphereGeometry(130,32,24),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,
+    side:T.BackSide,depthWrite:false,uniforms:{time:{value:0}},
     vertexShader:'varying vec3 v; void main(){v=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:`varying vec3 v;
+    uniform float time;
+    float hash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
     void main(){
       vec3 d=normalize(v);
       float t=smoothstep(-.55,.23,d.y);
       vec3 col=mix(vec3(.016,.058,.16),vec3(.003,.009,.052),t);
       float h=d.y+.12+.1*sin(7.*d.x);
       col+=vec3(.01,.085,.11)*exp(-abs(h)*15.)*(.55+.18*sin(80.*d.x));
+      // One star per cell of a fine grid on the sky, above the horizon only.
+      vec3 sp=d*190.;
+      vec3 cell=floor(sp);
+      float seed=hash(cell);
+      float star=step(.993,seed)*smoothstep(.42,.05,length(fract(sp)-.5))*smoothstep(.02,.3,d.y);
+      col+=vec3(.82,.9,1.)*star*(.45+.55*hash(cell+3.7))*(.75+.25*sin(time*2.3+seed*90.));
       gl_FragColor=vec4(col,1.);
       #include <colorspace_fragment>
     }`
@@ -62,10 +71,14 @@ export function world(renderer:T.WebGLRenderer){
   }
   let seed=157
   const rnd=()=> (seed=seed*16807%2147483647)/2147483647
+  const maps={snow:snowMaps(),brushed:brushedMap(),pane:paneMap()}
   const mat=(color:number,metalness=0,roughness=.55)=>new T.MeshStandardMaterial({color,metalness,roughness})
   const gold=mat(0xfbb03c,.83,.27),red=mat(0xb50d20,.42,.28),pine=mat(0x064038),
     snow=mat(0xc5e2ff),ink=mat(0x0c2033,.55),wood=mat(0x481525),ice=mat(0x87c8ea,.2),
     lit=new T.MeshBasicMaterial({color:0xffdc83,toneMapped:false})
+  // Lathe-turned metal keeps a streaked roughness; the powder keeps its grain.
+  gold.roughnessMap=ink.roughnessMap=maps.brushed
+  snow.normalMap=maps.snow.normal;snow.roughnessMap=maps.snow.rough;snow.normalScale.set(.5,.5)
   const box=new T.BoxGeometry(),sphere=new T.SphereGeometry(1,16,12),disc=new T.CylinderGeometry(1,1,1,48),
     cone=new T.ConeGeometry(1,1,9),ring=new T.TorusGeometry(1,.038,8,64)
   const root=new T.Group()
@@ -114,7 +127,11 @@ export function world(renderer:T.WebGLRenderer){
     return material
   }
   const dim=haloMaterial(.5),bright=haloMaterial(1)
-  const windowLight=new T.MeshBasicMaterial({color:0xffb852,toneMapped:false,fog:false})
+  const windowLight=new T.MeshBasicMaterial({color:0xffb852,map:maps.pane,toneMapped:false,fog:false})
+  // A second pane finish breathes slowly, so the town never looks frozen.
+  const windowGlow=new T.MeshBasicMaterial({color:0xffb852,map:maps.pane,toneMapped:false,fog:false})
+  const windowBase=new T.Color(0xffb852)
+  const pane=(i:number)=>i%2?windowLight:windowGlow
   for(let i=0;i<165;i++){
     const x=i<80?rnd()*94-21:73+rnd()*110,z=-12-rnd()*22
     const o=group(x,ground(x,z)+3+rnd()*6,z)
@@ -123,7 +140,7 @@ export function world(renderer:T.WebGLRenderer){
     for(let j=0;j<15;j++){
       if(rnd()<.54) continue
       if(j===1) add(root,halo,dim,x,o.position.y-.68,z+1.4,2.6)
-      add(o,box,windowLight,(j%3-1)*.68,-.68-Math.floor(j/3)*1.24,1.24,.22,.42,.04)
+      add(o,box,pane(i+j),(j%3-1)*.68,-.68-Math.floor(j/3)*1.24,1.24,.22,.42,.04)
     }
   }
   // Festoon cables, suspended behind the flight plane.
@@ -155,7 +172,7 @@ export function world(renderer:T.WebGLRenderer){
     const o=group(x,-79+rnd()*5,z)
     add(o,box,ink,0,-5,0,2,10,2)
     add(o,cone,frost,0,1,0,1.72,2.4,1.72).rotation.y=Math.PI/4
-    for(const side of [-1,1])add(o,box,windowLight,side*.45,-.65,1.02,.3,.48,.05)
+    for(const side of [-1,1])add(o,box,pane(i+(side>0?1:0)),side*.45,-.65,1.02,.3,.48,.05)
     add(root,halo,bright,x,-.66+o.position.y,z+1.06,2.4)
   }
   for(let i=0;i<45;i++){
@@ -163,7 +180,7 @@ export function world(renderer:T.WebGLRenderer){
     const o=group(x,-70+rnd()*18,z)
     add(o,box,ink,0,-17,0,2.3,34,2.3)
     add(o,cone,frost,0,2,0,2.08,4.3,2.08).rotation.y=Math.PI/4
-    for(let j=0;j<10;j++)add(o,box,windowLight,j%2-.5,-.7-1.3*Math.floor(j/2),1.17,.25,.48,.05)
+    for(let j=0;j<10;j++)add(o,box,pane(i+j),j%2-.5,-.7-1.3*Math.floor(j/2),1.17,.25,.48,.05)
   }
   add(root,box,rock,47,-127,2,100,5,75)
   for(let i=0;i<145;i++){
@@ -178,7 +195,7 @@ export function world(renderer:T.WebGLRenderer){
     for(let j=0;j<18;j++)if(rnd()>.35)add(o,box,windowLight,j%3-.98,-.8-Math.floor(j/3)*1.6,1.42,.36,.62,.05)
   }
   for(let i=0;i<60;i++)tree(68+rnd()*8,-85,rnd()*27-12,5+rnd()*8)
-  const distantWindow=new T.MeshBasicMaterial({color:0xb57546})
+  const distantWindow=new T.MeshBasicMaterial({color:0xb57546,map:maps.pane})
   for(let i=0;i<38;i++){
     const o=group(7+rnd()*44,-114+rnd()*17,rnd()*6-5)
     add(o,box,ink,0,-14,0,2.6,28,2.6)
@@ -203,7 +220,7 @@ export function world(renderer:T.WebGLRenderer){
     const o=group(x,y+6,z)
     add(o,box,ink,0,-19,0,3,38,3)
     add(o,cone,frost,0,2,0,2.48,5,2.48).rotation.y=Math.PI/4
-    for(let j=0;j<8;j++)add(o,box,windowLight,j%2-.5,-1-Math.floor(j/2)*1.8,1.53,.27,.56,.05)
+    for(let j=0;j<8;j++)add(o,box,pane(i+j),j%2-.5,-1-Math.floor(j/2)*1.8,1.53,.27,.56,.05)
   }
   for(let j=0;j<4;j++){
     const x=-60-125*j,y=[-144,-195,-235,-235][j]
@@ -343,7 +360,8 @@ export function world(renderer:T.WebGLRenderer){
     lamp.position.set(x,y+2.29,z+.26);scene.add(lamp)
   }
   lantern(-3,.9,-1.4);lantern(5,-2.98,-1.4)
-  const brushed=mat(0xd28b38,.78,.44)
+  const brushed=new T.MeshPhysicalMaterial({color:0xd28b38,metalness:.78,roughness:.44,anisotropy:.55,anisotropyRotation:Math.PI/2})
+  brushed.roughnessMap=maps.brushed
   const shellWall=new T.CylinderGeometry(1,1,1,48,1,true)
   const lip=new T.RingGeometry(1.54,1.66,96).rotateX(-Math.PI/2)
   for(const [i,p] of boards.entries()){
@@ -558,7 +576,10 @@ export function world(renderer:T.WebGLRenderer){
       vec3 transformed=mod(relative+bounds*.5,bounds)-bounds*.5;`)
   }
   scene.add(wisps)
-  const enamel=mat(0xff9c13,.71,.19)
+  // A clear coat over the pigment turns the plain spheres into enamel and glass.
+  const glaze=(color:number,metalness:number,roughness:number)=>
+    new T.MeshPhysicalMaterial({color,metalness,roughness,clearcoat:.8,clearcoatRoughness:.12})
+  const enamel=glaze(0xff9c13,.71,.19)
   enamel.emissive.set(0xad4100)
   const shell=new T.SphereGeometry(radius,64,48)
   // Pigment follows the sphere; reflections remain in world space.
@@ -570,7 +591,7 @@ export function world(renderer:T.WebGLRenderer){
     tint.setXYZ(i,1+swirl*.55,1+swirl,1+swirl*.8)
   }
   shell.setAttribute('color',tint)
-  const crystal=mat(0x29caff,.63,.16)
+  const crystal=glaze(0x29caff,.63,.16)
   crystal.emissive.set(0x004684)
   for(const surface of [enamel,crystal]){
     surface.vertexColors=true
@@ -579,10 +600,10 @@ export function world(renderer:T.WebGLRenderer){
     }
   }
   const ball=new T.Mesh(shell,enamel),blue=new T.Mesh(shell,crystal)
-  const ruby=new T.Mesh(shell,mat(0xf01426,.53,.19))
+  const ruby=new T.Mesh(shell,glaze(0xf01426,.53,.19))
   ruby.material.emissive.set(0xad0314)
   ruby.material.vertexColors=true
-  const mint=new T.Mesh(shell,mat(0x16ffb3,.54,.16))
+  const mint=new T.Mesh(shell,glaze(0x16ffb3,.54,.16))
   mint.material.emissive.set(0x008c63)
   // The glow follows the pigment too, otherwise the flat emission hides the
   // swirl and the rolling of the mint sphere reads as a plain translation.
@@ -645,6 +666,8 @@ export function world(renderer:T.WebGLRenderer){
     moon.position.x+=10
     moon.position.y+=7
     moon.position.z-=16
+    sky.material.uniforms.time.value=t
+    windowGlow.color.copy(windowBase).multiplyScalar(.8+.2*Math.sin(t*1.3)+.06*Math.sin(t*5.1))
     imprint(t,ball.position.x)
     animateClock(t)
     animateTree(t)

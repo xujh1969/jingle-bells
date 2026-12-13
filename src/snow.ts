@@ -1,9 +1,24 @@
 import * as T from 'three'
 import {drums,length,radius,slope} from './physics'
+import {snowMaps} from './textures'
 
 // The contact plane is the resting height of the membrane beneath the powder.
 export function snowCover(scene:T.Scene){
-  const material=new T.MeshStandardMaterial({color:0xe4efff,roughness:.84,vertexColors:true})
+  const maps=snowMaps()
+  const material=new T.MeshStandardMaterial({color:0xe4efff,roughness:.84,vertexColors:true,
+    normalMap:maps.normal,roughnessMap:maps.rough})
+  material.normalScale.set(.55,.55)
+  // Glints: a sparse random field thresholded against the view direction, so the
+  // bright specks travel across the powder as the camera moves.
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.sparkle={value:maps.sparkle}
+    shader.fragmentShader='uniform sampler2D sparkle;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+      {
+        float grain=texture2D(sparkle,vNormalMapUv*4.).r;
+        float phase=fract(grain*97.+dot(normalize(vViewPosition),vec3(9.1,5.7,3.3))*3.);
+        totalEmissiveRadiance+=vec3(.78,.88,1.)*smoothstep(.988,1.,phase)*.9;
+      }`)
+  }
   function cover(geometry:T.BufferGeometry,x:number,y:number,tilt:number,drum?:typeof drums[number]){
     geometry.rotateX(-Math.PI/2)
     const mesh=new T.Mesh(geometry,material)
@@ -12,6 +27,9 @@ export function snowCover(scene:T.Scene){
     mesh.receiveShadow=true
     scene.add(mesh)
     const pos=geometry.attributes.position
+    // Tile the maps in metres instead of stretching one copy over the whole track.
+    const uv=geometry.attributes.uv
+    for(let i=0;i<pos.count;i++)uv.setXY(i,pos.getX(i)/2,pos.getZ(i)/2)
     const color=new T.BufferAttribute(new Float32Array(pos.count*3),3)
     geometry.setAttribute('color',color)
     const impact=drum?(drum.hit.vx*Math.sin(tilt)-drum.hit.vy*Math.cos(tilt))/10:1

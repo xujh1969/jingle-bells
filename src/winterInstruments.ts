@@ -1,10 +1,13 @@
 import * as T from 'three'
 import {mintAt,harpTimes,climbNotes,uphill,incline,glacier,skips,radius,tongueWindow} from './physics'
+import {iceNormal} from './textures'
 
 export function winterInstruments(scene:T.Scene,soft:T.Texture){
   const brass=new T.MeshStandardMaterial({color:0xfab041,metalness:.72,roughness:.27})
   const enamel=new T.MeshStandardMaterial({color:0x075268,metalness:.44})
-  const glacierBlue=new T.MeshStandardMaterial({color:0x91e7ff,metalness:.36,roughness:.18})
+  const glacierBlue=new T.MeshStandardMaterial({color:0x91e7ff,metalness:.36,roughness:.18,
+    normalMap:iceNormal(),envMapIntensity:1.3})
+  glacierBlue.normalScale.set(.9,.9)
   const gold=new T.MeshBasicMaterial({color:0xffdc79,toneMapped:false})
   const blue=new T.MeshBasicMaterial({color:0x69ecff,toneMapped:false})
   const box=new T.BoxGeometry(),orb=new T.SphereGeometry(1,16,12)
@@ -18,6 +21,16 @@ export function winterInstruments(scene:T.Scene,soft:T.Texture){
     const mesh=part(o,box,m,middle.x,middle.y,middle.z,w,w,a.distanceTo(b))
     mesh.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),b.clone().sub(a).normalize())
     return mesh
+  }
+  // A unit box scaled to (w,h,d) gets UVs in metres, so a map tiles evenly on it.
+  function tiled(w:number,h:number,d:number){
+    const geo=box.clone(),uv=geo.attributes.uv,pos=geo.attributes.position,nor=geo.attributes.normal
+    for(let i=0;i<uv.count;i++){
+      if(Math.abs(nor.getX(i))>.5)uv.setXY(i,pos.getZ(i)*d,pos.getY(i)*h)
+      else if(Math.abs(nor.getY(i))>.5)uv.setXY(i,pos.getX(i)*w,pos.getZ(i)*d)
+      else uv.setXY(i,pos.getX(i)*w,pos.getY(i)*h)
+    }
+    return geo
   }
   const harp=new T.Group(),bridge=new T.Group(),basin=new T.Group(),lake=new T.Group()
   scene.add(harp,bridge,basin,lake)
@@ -64,7 +77,7 @@ export function winterInstruments(scene:T.Scene,soft:T.Texture){
   // The striker's pad covers the first metre, so the tongue begins at its rim
   // instead of sharing the same surface with it.
   const lip=.96
-  part(bridge,box,glacierBlue,(length+lip)/2,-radius-.09,0,length-lip,.18,1.9)
+  part(bridge,tiled(length-lip,.18,1.9),glacierBlue,(length+lip)/2,-radius-.09,0,length-lip,.18,1.9)
   part(bridge,box,enamel,(length+lip)/2,-radius-.36,0,length-lip,.42,1.74)
   for(const z of [-.9,.9])part(bridge,box,brass,(length+lip)/2,-radius-.25,z,length-lip,.105,.1)
   const beacons=climbNotes.map(time=>{
@@ -77,7 +90,7 @@ export function winterInstruments(scene:T.Scene,soft:T.Texture){
     return {time,lamp,glow}
   })
   // Extrude the ice below the contact normal, not through the ball centre.
-  const rows=161,verts:number[]=[],indices:number[]=[]
+  const rows=161,verts:number[]=[],uvs:number[]=[],indices:number[]=[]
   const paths=[[],[]] as T.Vector3[][]
   for(let i=0;i<rows;i++){
     const p=glacier.at(glacier.start+(glacier.finish-glacier.start)*i/(rows-1))
@@ -85,6 +98,7 @@ export function winterInstruments(scene:T.Scene,soft:T.Texture){
     for(const [j,z] of [-1.6,1.6].entries()){
       const edge=new T.Vector3(p.x-k*p.vy,p.y+k*p.vx,p.z+z)
       verts.push(edge.x,edge.y,edge.z)
+      uvs.push(i*.05,z*.5)
       paths[j].push(edge)
       if(j && i%6===0){
         const h=1.1+1.5*Math.sin(i)**2
@@ -96,6 +110,7 @@ export function winterInstruments(scene:T.Scene,soft:T.Texture){
   }
   const trough=new T.BufferGeometry()
   trough.setAttribute('position',new T.Float32BufferAttribute(verts,3))
+  trough.setAttribute('uv',new T.Float32BufferAttribute(uvs,2))
   trough.setIndex(indices);trough.computeVertexNormals()
   const ice=glacierBlue.clone()
   ice.side=T.DoubleSide
@@ -106,7 +121,7 @@ export function winterInstruments(scene:T.Scene,soft:T.Texture){
   part(lake,box,enamel,mid+2,surface-.77,first.z,first.x-last.x+6.2,1.45,15)
   const sheet=glacierBlue.clone()
   sheet.transparent=true;sheet.opacity=.48
-  part(lake,box,sheet,mid+2,surface-.035,first.z,first.x-last.x+6.2,.07,15)
+  part(lake,tiled(first.x-last.x+6.2,.07,15),sheet,mid+2,surface-.035,first.z,first.x-last.x+6.2,.07,15)
   const floes=new T.InstancedMesh(new T.ConeGeometry(1,1,6),glacierBlue,132)
   const pose=new T.Matrix4()
   for(let i=0;i<floes.count;i++){

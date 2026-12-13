@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {g,radius,mintAt,end,mintSpin} from './physics'
+import {netMap} from './textures'
 
 // The final downbeat is followed by almost four seconds of natural decay.
 export const coda=end, impact=125.508, burst=127.654
@@ -122,7 +123,8 @@ export function finale(scene:T.Scene,camera:T.Camera,soft:T.Texture,name:string,
   }
   const rim=new T.Mesh(new T.TorusGeometry(4.55,.105,12,96),snow)
   rim.rotation.x=Math.PI/2;rim.position.y=roofY-radius;rim.receiveShadow=true
-  const net=new T.Mesh(new T.RingGeometry(.001,4.55,32,8),new T.MeshBasicMaterial({color:0xffcf73,wireframe:true,transparent:true}))
+  // A woven trampoline: the alpha map replaces the cheap wireframe look.
+  const net=new T.Mesh(new T.RingGeometry(.001,4.55,32,8),new T.MeshBasicMaterial({map:netMap(),transparent:true}))
   net.rotation.x=-Math.PI/2;net.position.y=roofY-radius
   const vertices=net.geometry.attributes.position
   town.add(rim,net)
