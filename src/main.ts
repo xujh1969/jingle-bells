@@ -100,7 +100,7 @@ const dynamic=CSS.supports('height','100dvh')
 function resize(){
   const w=document.documentElement.clientWidth,h=document.documentElement.clientHeight
   if(!dynamic)document.documentElement.style.setProperty('--vh',Math.min(h,innerHeight)+'px')
-  renderer.setPixelRatio(Math.min(1.5,devicePixelRatio))
+  renderer.setPixelRatio(Math.min(1.25,devicePixelRatio))
   renderer.setSize(w,h)
   camera.aspect=w/h;camera.updateProjectionMatrix();draw(time)
 }
