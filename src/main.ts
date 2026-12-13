@@ -19,7 +19,13 @@ const seek=Math.max(0,Number(params.get('t')||0))
 const ui=document.querySelector('main')!,btn=document.querySelector<HTMLButtonElement>('#play')!
 const bar=document.querySelector<HTMLElement>('#bar')!,pauseBtn=document.querySelector<HTMLButtonElement>('#pause')!,
   track=document.querySelector<HTMLElement>('#track')!,fill=document.querySelector<HTMLElement>('#fill')!,
-  marks=document.querySelector<HTMLElement>('#marks')!,chapter=document.querySelector<HTMLElement>('#chapter')!
+  marks=document.querySelector<HTMLElement>('#marks')!,chapter=document.querySelector<HTMLElement>('#chapter')!,
+  barToggle=document.querySelector<HTMLButtonElement>('#barToggle')!
+// The bar stays out of the way unless it is asked for; the icon toggles it.
+barToggle.onclick=()=>{
+  bar.hidden=!bar.hidden
+  barToggle.setAttribute('aria-pressed',String(!bar.hidden))
+}
 // The seven movements and the closing reveal, in film time.
 const chapters:[string,number][]=[
   ['雪坡与铃台',0],['雪谷琴桥与雪橇',keys[0].hit.time],['钟楼折返',deflectors[0].hit.time],
@@ -128,7 +134,7 @@ async function start(from:number){
   const total=finish+(onlyFinale?coda:0)
   ui.querySelector('header')!.hidden=true
   ui.hidden=true
-  bar.hidden=false
+  barToggle.hidden=false
   playing=true;paused=false;pauseBtn.textContent='❚❚'
   marks.innerHTML=chapters.map(([,at])=>`<i style="left:${(100*at/total).toFixed(2)}%"></i>`).join('')
   function tick(){
@@ -142,7 +148,7 @@ async function start(from:number){
     if(t<finish)requestAnimationFrame(tick)
     else{
       playing=false
-      bar.hidden=true
+      bar.hidden=true;barToggle.hidden=true
       ui.hidden=false;custom.hidden=false;btn.disabled=false;btn.textContent='↻  再听一次'
     }
   }

@@ -141,6 +141,17 @@ function upsample(src:Float32Array,sw:number,sh:number,w:number,h:number){
   }
   return out
 }
+// Streaks that read as running water once they are scrolled along the flow.
+export function waterMap(){
+  const size=128
+  let s=31
+  const rnd=()=>(s=s*16807%2147483647)/2147483647
+  const cols=Array.from({length:size},()=>rnd()),phase=Array.from({length:size},()=>rnd()*6.283)
+  return paint(size,(x,y)=>{
+    const v=.5+.5*cols[x]*(.55+.45*Math.sin(y/size*Math.PI*6+phase[x]))
+    return [120*v,215*v,255*v,255*(.45+.55*v)]
+  },true)
+}
 // The lake sheet. One texture is stretched over the whole sheet, so nothing on it
 // can repeat: broad frost, long shallow scratches, a few cracks and a fine grain.
 export function iceSheet(length:number,depth:number){
