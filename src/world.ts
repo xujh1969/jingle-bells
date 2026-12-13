@@ -89,10 +89,16 @@ export function world(renderer:T.WebGLRenderer){
     const o=new T.Mesh(geo,m);o.scale.set(w,h,d);o.position.set(x,y,z);parent.add(o);return o
   }
   const frost=mat(0x42649c),forest=mat(0x041429),rock=mat(0x152b4f)
+  // The moon never moves and the valley is static, so the cast shadows are baked
+  // into the ground once. They fall towards the camera, where they can be seen.
+  const shadowAxis={x:-10/Math.hypot(10,16),z:16/Math.hypot(10,16)},reach=Math.hypot(10,16)/7
+  const occluders:{x:number,z:number,r:number,len:number}[]=[]
+  const castShadow=(x:number,z:number,r:number,h:number)=>occluders.push({x,z,r,len:h*reach})
   // Distant trunks only occupy a few pixels in the half-resolution scenery pass.
   const trunk=new T.CylinderGeometry(1,1,1,8)
   function tree(x:number,y:number,z:number,h:number){
     const o=group(x,y,z)
+    castShadow(x,z,h*.18,h)
     add(o,trunk,wood,0,h*.15,0,h*.046,h*.3,h*.046)
     for(let j=0;j<5;j++){
       const r=h*(.175-.023*j),k=h*(.35+j*.127)
@@ -108,7 +114,9 @@ export function world(renderer:T.WebGLRenderer){
   const pos=land.attributes.position
   for(let i=0;i<pos.count;i++)pos.setY(i,pos.getZ(i)>-8 ? -90 : ground(pos.getX(i),pos.getZ(i)))
   land.computeVertexNormals()
-  add(root,land,rock,0,0,0,1)
+  const landMat=rock.clone()
+  landMat.vertexColors=true
+  add(root,land,landMat,0,0,0,1)
   for(let i=0;i<390;i++){
     const x=rnd()*110-30,z=-9-rnd()*38
     tree(x,ground(x,z)-1,z,4+rnd()*7)
@@ -135,6 +143,7 @@ export function world(renderer:T.WebGLRenderer){
   for(let i=0;i<165;i++){
     const x=i<80?rnd()*94-21:73+rnd()*110,z=-12-rnd()*22
     const o=group(x,ground(x,z)+3+rnd()*6,z)
+    castShadow(x,z,1.4,17)
     add(o,box,ink,0,-7,0,2.45,14,2.45)
     add(o,cone,frost,0,1.47,0,2.1,3.4,2.1).rotation.y=.7854
     for(let j=0;j<15;j++){
@@ -231,6 +240,22 @@ export function world(renderer:T.WebGLRenderer){
     const x=-365-j*1.24,z=-3.2-rnd()*4
     tree(x,-202,z,3+rnd()*6)
   }
+  // Bake the valley's cast shadows into the ground, once.
+  const landShade=new T.BufferAttribute(new Float32Array(pos.count*3),3)
+  for(let i=0;i<pos.count;i++){
+    const px=pos.getX(i),pz=pos.getZ(i)
+    let s=0
+    for(const o of occluders){
+      const dx=px-o.x,dz=pz-o.z,span=o.len+o.r
+      if(Math.abs(dx)>span||Math.abs(dz)>span)continue
+      const t=Math.max(0,Math.min(o.len,dx*shadowAxis.x+dz*shadowAxis.z))
+      const d=Math.hypot(dx-shadowAxis.x*t,dz-shadowAxis.z*t)
+      if(d<o.r)s=Math.max(s,1-d/o.r)
+    }
+    const shade=1-.55*s
+    landShade.setXYZ(i,shade,shade,shade)
+  }
+  land.setAttribute('color',landShade)
   root.traverse(o=>o.layers.set(1))
   scene.children.forEach(o=>o.layers.enable(1))
   scene.children.filter(o=>o===sky || o instanceof T.Sprite).forEach(o=>o.layers.set(1))
