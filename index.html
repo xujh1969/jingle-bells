@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Jingle Bells · 雪夜铃音</title>
+<link rel="icon" href="data:,">
 <style>
 *{box-sizing:border-box}body{background:#071329;color:#fff1cb;margin:0;overflow:hidden;font-family:Georgia,serif}
 canvas{display:block}main{position:fixed;top:0;left:0;width:100%;height:var(--vh,100dvh);text-align:center;pointer-events:none;background:radial-gradient(ellipse,transparent 45%,#02082266)}
@@ -26,6 +27,14 @@ dialog button:disabled{opacity:.55;cursor:default}
 #close{position:absolute;top:15px;right:14px;border:none;padding:5px 12px;font-size:20px}
 #result{margin-top:18px}#address{font-size:13px}
 output{display:block;margin-top:10px;color:#d1ddf7;font-size:13px}
+#bar{position:fixed;left:5%;right:5%;top:calc(var(--vh,100dvh) - 58px);display:flex;align-items:center;gap:14px;pointer-events:auto;z-index:5}
+#bar[hidden]{display:none}
+#pause{flex:none;width:40px;height:40px;border-radius:50%;border:1px solid #ffe0a557;background:#0c1939d9;color:#ffe1a1;font:13px system-ui;cursor:pointer}
+#track{flex:1;height:22px;position:relative;cursor:pointer}
+#track:before{content:'';position:absolute;left:0;right:0;top:10px;height:2px;background:#ffe0a544}
+#fill{position:absolute;left:0;top:9px;height:4px;width:0;border-radius:2px;background:linear-gradient(90deg,#ffb04a,#fff2c8)}
+#marks i{position:absolute;top:6px;width:2px;height:10px;background:#ffe0a5aa}
+#chapter{flex:none;min-width:10em;text-align:right;font:12px system-ui;letter-spacing:2px;color:#ffe1a1;text-shadow:0 2px 10px #040e2c}
 </style></head><body><main><header><i>✦</i><h1>Jingle Bells</h1><small>雪夜铃音</small></header><button id="play" disabled>准备场景…</button><button id="custom" hidden>定制</button></main>
 <dialog aria-labelledby="gift-heading"><form>
 <button type="button" id="close" aria-label="关闭">×</button>
@@ -35,4 +44,10 @@ output{display:block;margin-top:10px;color:#d1ddf7;font-size:13px}
 <button type="submit" disabled>生成专属链接</button>
 <div id="result" hidden><label for="address">分享链接</label>
 <input id="address" readonly><button type="button" id="copy">复制链接</button></div>
-<output aria-live="polite"></output></form></dialog><script type="module" src="/src/main.ts"></script></body></html>
+<output aria-live="polite"></output></form></dialog>
+<div id="bar" hidden>
+  <button id="pause" aria-label="暂停">❚❚</button>
+  <div id="track"><div id="fill"></div><div id="marks"></div></div>
+  <span id="chapter"></span>
+</div>
+<script type="module" src="/src/main.ts"></script></body></html>

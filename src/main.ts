@@ -2,8 +2,8 @@ import * as T from 'three'
 import {depthOfField} from './focus'
 import {world} from './world'
 import {camera,frame} from './camera'
-import {switchCar,mintAt,mintSpin,lid,boards,keys,deflectors,bellows,lift,relay,rubyAt,rubySpin,glide,goldAt,blueAt,transfer,launch,slope,radius} from './physics'
-import {play,ready} from './audio'
+import {switchCar,mintAt,mintSpin,lid,boards,keys,deflectors,bellows,lift,relay,rubyAt,rubySpin,glide,goldAt,blueAt,transfer,launch,slope,radius,catchTime,hook,chute,strikers as strikerHits} from './physics'
+import {play,pause,resume,ready} from './audio'
 import {finale,coda,burst,strikeClear} from './finale'
 import {readGift,setupGift} from './gift'
 const params=new URLSearchParams(location.search)
@@ -15,7 +15,17 @@ window.addEventListener('hashchange',()=>location.reload())
 const custom=setupGift()
 const gift=readGift()
 const onlyFinale=params.get('finale')==='1'
+const seek=Math.max(0,Number(params.get('t')||0))
 const ui=document.querySelector('main')!,btn=document.querySelector<HTMLButtonElement>('#play')!
+const bar=document.querySelector<HTMLElement>('#bar')!,pauseBtn=document.querySelector<HTMLButtonElement>('#pause')!,
+  track=document.querySelector<HTMLElement>('#track')!,fill=document.querySelector<HTMLElement>('#fill')!,
+  marks=document.querySelector<HTMLElement>('#marks')!,chapter=document.querySelector<HTMLElement>('#chapter')!
+// The seven movements and the closing reveal, in film time.
+const chapters:[string,number][]=[
+  ['雪坡与铃台',0],['雪谷琴桥与雪橇',keys[0].hit.time],['钟楼折返',deflectors[0].hit.time],
+  ['雪花轮与风箱',catchTime],['牛顿摆与螺旋冰槽',hook],['缆车与弹簧礼盒',chute.hit.time],
+  ['雪谷夜行',strikerHits[0].hit.time],['雪夜古堡',coda]
+]
 const renderer=new T.WebGLRenderer({antialias:true})
 renderer.toneMapping=T.ACESFilmicToneMapping
 renderer.toneMappingExposure=1.04
@@ -107,20 +117,58 @@ function resize(){
 resize()
 window.onresize=resize
 window.visualViewport?.addEventListener('resize',resize)
-btn.onclick=async()=>{
-  custom.hidden=true
-  btn.disabled=true
-  const clock=await play(onlyFinale)
-  const finish=(await ready).duration-(onlyFinale?coda:0)
+// Playback. A seek restarts the source and re-schedules the notes, so the film
+// stays a pure function of time and every jump lands on the same picture.
+let generation=0,playing=false,paused=false,finish=0,firstPlay=true
+async function start(from:number){
+  const mine=++generation
+  const clock=await play(from,onlyFinale)
+  if(mine!==generation)return
+  finish=(await ready).duration-(onlyFinale?coda:0)
+  const total=finish+(onlyFinale?coda:0)
   ui.querySelector('header')!.hidden=true
   ui.hidden=true
+  bar.hidden=false
+  playing=true;paused=false;pauseBtn.textContent='❚❚'
+  marks.innerHTML=chapters.map(([,at])=>`<i style="left:${(100*at/total).toFixed(2)}%"></i>`).join('')
   function tick(){
-    const t=clock()
-    draw(Math.min(t,finish)+(onlyFinale?coda:0))
-    if(t<finish) requestAnimationFrame(tick)
-    else {ui.hidden=false;custom.hidden=false;btn.disabled=false;btn.textContent='↻  再听一次'}
+    if(mine!==generation)return
+    const t=clock(),film=Math.min(t,finish)+(onlyFinale?coda:0)
+    draw(film)
+    fill.style.width=(100*Math.min(1,film/total))+'%'
+    let name=chapters[0][0]
+    for(const [label,at] of chapters)if(film>=at)name=label
+    chapter.textContent=name
+    if(t<finish)requestAnimationFrame(tick)
+    else{
+      playing=false
+      bar.hidden=true
+      ui.hidden=false;custom.hidden=false;btn.disabled=false;btn.textContent='↻  再听一次'
+    }
   }
   tick()
+}
+function togglePause(){
+  if(!playing)return
+  paused=!paused
+  pauseBtn.textContent=paused?'▶':'❚❚'
+  void(paused?pause():resume())
+}
+pauseBtn.onclick=togglePause
+addEventListener('keydown',e=>{
+  if(e.code==='Space'&&playing){e.preventDefault();togglePause()}
+})
+track.onclick=e=>{
+  if(!playing)return
+  const box=track.getBoundingClientRect()
+  const u=Math.max(0,Math.min(1,(e.clientX-box.left)/box.width))
+  start(Math.max(0,u*(finish+(onlyFinale?coda:0))-(onlyFinale?coda:0)))
+}
+btn.onclick=()=>{
+  custom.hidden=true
+  btn.disabled=true
+  void start(firstPlay?seek:0)
+  firstPlay=false
 }
 async function init(){
   btn.textContent='加载音乐…'
