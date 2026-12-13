@@ -1,20 +1,22 @@
 import * as T from 'three'
 import {strikers,radius} from './physics'
+import {strikeClear} from './finale'
 
 // The second verse lands on one striker after another, and the plain drum starts
 // to look the same every time. These are the variations: three drums throw a
-// pair of small fireworks, and three others are replaced outright by a prop
-// that does the same job to the ball in a different way. None of them touches
-// the trajectory; every pose is a function of the time since the impact.
+// pair of small fireworks, and six others are replaced outright by a prop that
+// does the same job to the ball in a different way. None of them touches the
+// trajectory; every pose is a function of the time since the impact.
 
 export type Extra={group:T.Group,update:(dt:number,time:number)=>void}
 
 const FIREWORKS=new Set([13,19,23]),BAT=new Set([20]),SEESAW=new Set([11]),GLOVE=new Set([16])
+const SLING=new Set([12]),CANNON=new Set([18]),MILL=new Set([24])
 const up=new T.Vector3(0,1,0)
 
 // The fireworks are thrown by a drum that stays; the props take its place.
 export function replacesDrum(index:number){
-  return BAT.has(index)||SEESAW.has(index)||GLOVE.has(index)
+  return BAT.has(index)||SEESAW.has(index)||GLOVE.has(index)||SLING.has(index)||CANNON.has(index)||MILL.has(index)
 }
 
 // Where the ball touches the face, and the directions that frame the shot.
@@ -100,6 +102,9 @@ function bat(scene:T.Scene,index:number):Extra{
   swing.position.copy(pivot);group.add(swing)
   const body=new T.Mesh(new T.CylinderGeometry(.44,.2,L+.6,24),wood)
   body.position.y=(L+.6)/2;swing.add(body)
+  // The striking end is a rounded knob rather than a flat cut.
+  const knob=new T.Mesh(new T.SphereGeometry(.44,24,16),wood)
+  knob.position.y=L+.6;swing.add(knob)
   const grip=new T.Mesh(new T.CylinderGeometry(.27,.25,.72,16),dark)
   grip.position.y=.36;swing.add(grip)
   const axle=new T.Mesh(new T.CylinderGeometry(.2,.2,1.5,16),brass)
@@ -222,10 +227,255 @@ function glove(scene:T.Scene,soft:T.Texture,index:number):Extra{
   }}
 }
 
+// A strut of fixed radius, stretched between two points every frame.
+const unit=new T.CylinderGeometry(1,1,1,12)
+function strut(parent:T.Object3D,mat:T.Material,r:number){
+  const mesh=new T.Mesh(unit,mat)
+  mesh.userData.r=r
+  parent.add(mesh)
+  return mesh
+}
+const reach=new T.Vector3()
+function span(mesh:T.Mesh,a:T.Vector3,b:T.Vector3){
+  reach.subVectors(b,a)
+  const length=reach.length()
+  mesh.position.copy(a).addScaledVector(reach,.5)
+  mesh.scale.set(mesh.userData.r,length,mesh.userData.r)
+  mesh.quaternion.setFromUnitVectors(up,reach.normalize())
+}
+
+// A snow cannon. The ball drops into the mouth of the barrel, and the charge
+// throws it back out with a flash at the muzzle, a column of smoke and a spray
+// of snow. The barrel kicks down into its carriage and settles.
+function cannon(scene:T.Scene,soft:T.Texture,index:number):Extra{
+  const {n,contact}=frame(index)
+  const group=new T.Group()
+  scene.add(group)
+  const rig=new T.Group()
+  rig.position.copy(contact)
+  rig.quaternion.setFromUnitVectors(up,n)
+  group.add(rig)
+  const body=new T.MeshStandardMaterial({color:0x08796f,metalness:.48,roughness:.34})
+  const dark=new T.MeshStandardMaterial({color:0x102947,metalness:.38})
+  const brass=new T.MeshStandardMaterial({color:0xffbf51,metalness:.8,roughness:.26})
+  const ivory=new T.MeshStandardMaterial({color:0xffeed1,roughness:.36})
+  // The mouth stands a little above the point the ball touches, so the ball is
+  // seen dropping into the bore rather than sitting on a lid.
+  const lip=.3,length=2.2,top=1.2,foot=.98
+  const girth=(y:number)=>top-(top-foot)*(lip-y)/length
+  const tube=new T.Group()
+  rig.add(tube)
+  const shell=new T.Mesh(new T.CylinderGeometry(top,foot,length,40,1,true),body)
+  shell.position.y=lip-length/2;tube.add(shell)
+  const liner=new T.Mesh(new T.CylinderGeometry(1.05,.86,length,40,1,true),
+    new T.MeshStandardMaterial({color:0x06101f,roughness:.95,side:T.BackSide}))
+  liner.position.y=shell.position.y;tube.add(liner)
+  const rim=new T.Mesh(new T.TorusGeometry(1.125,.115,12,48),brass)
+  rim.rotation.x=Math.PI/2;rim.position.y=lip;tube.add(rim)
+  const floor=new T.Mesh(new T.CircleGeometry(1.02,32),new T.MeshBasicMaterial({color:0x040a14}))
+  floor.rotation.x=-Math.PI/2;floor.position.y=-.62;tube.add(floor)
+  const heel=new T.Mesh(new T.CircleGeometry(foot,32),dark)
+  heel.rotation.x=Math.PI/2;heel.position.y=lip-length;tube.add(heel)
+  for(const [y,mat] of [[-.5,ivory],[-1.45,brass]] as [number,T.Material][]){
+    const band=new T.Mesh(new T.TorusGeometry(girth(y)+.02,.075,10,44),mat)
+    band.rotation.x=Math.PI/2;band.position.y=y;tube.add(band)
+  }
+  const breech=new T.Mesh(new T.SphereGeometry(.6,24,16),dark)
+  breech.position.y=lip-length-.05;tube.add(breech)
+  const knob=new T.Mesh(new T.SphereGeometry(.2,16,12),brass)
+  knob.position.y=lip-length-.77;tube.add(knob)
+  // The carriage stays put while the barrel recoils into it.
+  const bed=new T.Mesh(new T.BoxGeometry(2.9,.42,1.9),dark)
+  bed.position.y=-3.62;rig.add(bed)
+  for(const side of [-1,1]){
+    const cheek=new T.Mesh(new T.BoxGeometry(.44,2.6,.14),dark)
+    cheek.position.set(0,-2.35,side*1.26);rig.add(cheek)
+    for(const end of [-1,1]){
+      const wheel=new T.Mesh(new T.CylinderGeometry(.5,.5,.26,24),brass)
+      wheel.rotation.x=Math.PI/2
+      wheel.position.set(end*1.05,-3.62,side*1.08);rig.add(wheel)
+    }
+  }
+  const trunnion=new T.Mesh(new T.CylinderGeometry(.15,.15,2.75,16),brass)
+  trunnion.rotation.x=Math.PI/2;trunnion.position.y=-1.05;rig.add(trunnion)
+  const flash=new T.Sprite(new T.SpriteMaterial({map:soft,blending:T.AdditiveBlending,color:0xffc46b,depthWrite:false}))
+  flash.scale.setScalar(8);flash.position.y=lip+.2;rig.add(flash)
+  const core=new T.Sprite(new T.SpriteMaterial({map:soft,blending:T.AdditiveBlending,color:0xffffff,depthWrite:false}))
+  core.scale.setScalar(3.6);core.position.y=lip+.1;rig.add(core)
+  const puffs=Array.from({length:18},(_,i)=>{
+    const sprite=new T.Sprite(new T.SpriteMaterial({map:soft,transparent:true,depthWrite:false,color:0xeaf3ff,opacity:0}))
+    rig.add(sprite)
+    const a=i*2.39996,r=.22+.34*((i*7)%5)/5
+    return {sprite,x:Math.cos(a)*r,z:Math.sin(a)*r,speed:2.2+((i*13)%7)*.55,delay:((i*5)%9)*.028,life:1.5+((i*3)%5)*.16}
+  })
+  const count=64,pos=new Float32Array(count*3),col=new Float32Array(count*3)
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.BufferAttribute(pos,3))
+  geo.setAttribute('color',new T.BufferAttribute(col,3))
+  const spray=new T.Points(geo,new T.PointsMaterial({map:soft,size:.5,vertexColors:true,transparent:true,
+    blending:T.AdditiveBlending,depthWrite:false}))
+  spray.frustumCulled=false
+  rig.add(spray)
+  const flakes=Array.from({length:count},(_,i)=>{
+    const a=i*2.39996,tilt=.1+.5*((i*7)%11)/11
+    return {x:Math.cos(a)*Math.sin(tilt),y:Math.cos(tilt),z:Math.sin(a)*Math.sin(tilt),
+      speed:6+((i*13)%9)*.9,delay:((i*5)%7)*.012,life:.55+((i*3)%6)*.09}
+  })
+  return {group,update(dt){
+    group.visible=dt>-4.2&&dt<4.6
+    if(!group.visible)return
+    // The kick is over in a few hundredths of a second and then bleeds away.
+    tube.position.y=dt<0?0:-.62*(dt/.07)*Math.exp(1-dt/.07)
+    flash.visible=dt>=0&&dt<.45
+    if(flash.visible)flash.material.opacity=Math.exp(-8*dt)
+    core.visible=dt>=0&&dt<.25
+    if(core.visible)core.material.opacity=Math.exp(-14*dt)
+    for(const p of puffs){
+      const age=dt-p.delay
+      p.sprite.visible=age>0&&age<p.life
+      if(!p.sprite.visible)continue
+      const k=age/p.life
+      p.sprite.position.set(p.x*(1+2.2*k),lip+.2+p.speed*age*(1-.28*k),p.z*(1+2.2*k))
+      p.sprite.scale.setScalar(1.7+4.6*k)
+      p.sprite.material.opacity=.5*Math.min(1,age/.07)*Math.pow(1-k,1.6)
+    }
+    for(let i=0;i<count;i++){
+      const f=flakes[i],age=dt-f.delay,j=i*3
+      if(age<0||age>f.life){pos[j+1]=-9999;col[j]=col[j+1]=col[j+2]=0;continue}
+      const fade=Math.pow(1-age/f.life,1.2)
+      pos[j]=f.x*f.speed*age
+      pos[j+1]=lip+f.y*f.speed*age-4.905*age*age
+      pos[j+2]=f.z*f.speed*age
+      col[j]=col[j+1]=col[j+2]=fade
+    }
+    geo.attributes.position.needsUpdate=true;geo.attributes.color.needsUpdate=true
+  }}
+}
+
+// A slingshot. Its pull is lined up with the way the ball leaves, so the pouch
+// sits behind the ball and the fork ahead of it. The pouch is drawn back while
+// the ball falls in, the bands let go at the impact, and the pouch follows the
+// ball through the fork and rings to rest.
+function slingshot(scene:T.Scene,soft:T.Texture,index:number):Extra{
+  const {hit,out}=strikers[index]
+  const centre=new T.Vector3(hit.x,hit.y,hit.z)
+  const exit=new T.Vector3(out.vx,out.vy,out.vz).normalize()
+  // The fork spreads across the screen, square to the way the ball leaves.
+  const spread=new T.Vector3().crossVectors(new T.Vector3(0,0,1),exit).normalize()
+  // Away from the camera, so the fork joins up behind the ball's path.
+  const back=new T.Vector3().crossVectors(spread,exit).normalize()
+  if(back.z>0)back.negate()
+  const group=new T.Group()
+  scene.add(group)
+  const wood=new T.MeshStandardMaterial({color:0x8a4a2a,roughness:.7})
+  const leather=new T.MeshStandardMaterial({color:0x5d3520,roughness:.85})
+  const rubber=new T.MeshStandardMaterial({color:0xc21f3a,roughness:.5})
+  const brass=new T.MeshStandardMaterial({color:0xffbf51,metalness:.8,roughness:.26})
+  const dark=new T.MeshStandardMaterial({color:0x102947,metalness:.38})
+  const ahead=1.7,gap=1.3,joint=1.15
+  const fork=centre.clone().addScaledVector(exit,ahead)
+  const crown=fork.clone().addScaledVector(back,joint)
+  const tips=[-1,1].map(side=>fork.clone().addScaledVector(spread,side*gap))
+  for(const tip of tips){
+    span(strut(group,wood,.12),crown,tip)
+    const cap=new T.Mesh(new T.SphereGeometry(.17,14,10),brass)
+    cap.position.copy(tip);group.add(cap)
+  }
+  const foot=crown.clone().add(new T.Vector3(0,-2.5,0))
+  span(strut(group,wood,.16),crown,foot)
+  const base=new T.Mesh(new T.CylinderGeometry(.74,.86,.2,24),dark)
+  base.position.copy(foot);base.position.y-=.1;group.add(base)
+  const sling=new T.Group()
+  sling.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(spread,exit,back))
+  group.add(sling)
+  const patch=new T.Mesh(new T.BoxGeometry(1.04,.1,.62),leather)
+  patch.position.y=-(radius+.09);sling.add(patch)
+  // A strap round the back of the ball, so the pouch reads as a cradle.
+  const cradle=new T.Mesh(new T.TorusGeometry(radius+.07,.045,8,28,Math.PI),leather)
+  cradle.rotation.z=Math.PI;sling.add(cradle)
+  const bands=tips.map(()=>strut(group,rubber,.055))
+  const eyelet=[new T.Vector3(),new T.Vector3()]
+  const draw=1.6,tau=.5
+  // The pouch hangs between the tips once it has let go, and on the way it has to
+  // stay behind the ball, so it follows it more slowly than the ball leaves.
+  const rest=ahead+radius+.09
+  const travel=(dt:number)=>dt<0?-draw*(1-Math.exp(dt/tau)):rest*(1-Math.exp(-2*dt)*Math.cos(3.6*dt))
+  return {group,update(dt){
+    group.visible=dt>-4.2&&dt<4.6
+    if(!group.visible)return
+    sling.position.copy(centre).addScaledVector(exit,travel(dt))
+    if(dt>0)sling.position.addScaledVector(spread,.12*Math.exp(-3*dt)*Math.sin(17*dt))
+    for(let i=0;i<2;i++){
+      eyelet[i].copy(sling.position).addScaledVector(spread,(i?1:-1)*.5).addScaledVector(exit,-(radius+.09))
+      span(bands[i],tips[i],eyelet[i])
+    }
+  }}
+}
+
+// A windmill. The blades never stop turning: one of them is passing under the
+// ball at the moment of impact, moving the way the ball leaves, and it carries
+// on round while the ball flies clear of it.
+function windmill(scene:T.Scene,soft:T.Texture,index:number):Extra{
+  const {across}=frame(index)
+  const {hit,out}=strikers[index]
+  const centre=new T.Vector3(hit.x,hit.y,hit.z)
+  const exit=new T.Vector3(out.vx,out.vy,out.vz).normalize()
+  // The blade runs from the hub to the ball, square to the way it leaves.
+  const radial=new T.Vector3().crossVectors(exit,across).normalize()
+  const thick=.3,length=2.6,reachAt=2
+  const hub=centre.clone().addScaledVector(exit,-(radius+thick/2)).addScaledVector(radial,-reachAt)
+  const group=new T.Group()
+  scene.add(group)
+  const wood=new T.MeshStandardMaterial({color:0xc48a47,roughness:.62,metalness:.04})
+  const ivory=new T.MeshStandardMaterial({color:0xffeed1,roughness:.36})
+  const dark=new T.MeshStandardMaterial({color:0x102947,metalness:.38})
+  const brass=new T.MeshStandardMaterial({color:0xffbf51,metalness:.8,roughness:.26})
+  const spin=new T.Group()
+  spin.position.copy(hub);group.add(spin)
+  const lay=new T.Quaternion().setFromUnitVectors(up,radial)
+  for(let k=0;k<4;k++){
+    const arm=new T.Group()
+    arm.quaternion.setFromAxisAngle(across,k*Math.PI/2)
+    spin.add(arm)
+    const lath=new T.Group()
+    lath.quaternion.copy(lay);arm.add(lath)
+    const slat=new T.Mesh(new T.BoxGeometry(thick,length-.35,1.15),wood)
+    slat.position.y=.35+(length-.35)/2;lath.add(slat)
+    // The sail trails behind the leading face, clear of the ball.
+    const sail=new T.Mesh(new T.BoxGeometry(.05,1.95,.96),ivory)
+    sail.position.set(thick/2+.03,1.6,0);lath.add(sail)
+    const tip=new T.Mesh(new T.BoxGeometry(thick+.08,.1,1.22),brass)
+    tip.position.y=length;lath.add(tip)
+  }
+  const cap=new T.Mesh(new T.CylinderGeometry(.44,.44,1.5,24),brass)
+  cap.quaternion.setFromUnitVectors(up,across);cap.position.copy(hub);group.add(cap)
+  const nose=new T.Mesh(new T.SphereGeometry(.3,18,12),dark)
+  nose.position.copy(hub).addScaledVector(across,.78);group.add(nose)
+  const axle=new T.Mesh(new T.CylinderGeometry(.16,.16,1.3,16),dark)
+  axle.quaternion.setFromUnitVectors(up,across)
+  axle.position.copy(hub).addScaledVector(across,-1.25);group.add(axle)
+  // The post stands behind the sweep of the blades.
+  const post=new T.Mesh(new T.CylinderGeometry(.18,.26,2.6,12),dark)
+  post.position.copy(hub).addScaledVector(across,-1.45);post.position.y-=1.3;group.add(post)
+  const foot=new T.Mesh(new T.CylinderGeometry(.74,.86,.2,24),brass)
+  foot.position.copy(hub).addScaledVector(across,-1.45);foot.position.y-=2.6;group.add(foot)
+  // The face at the point of contact is slower than the ball leaves it.
+  const omega=Math.min(3.2,Math.max(2.2,.34*Math.hypot(out.vx,out.vy,out.vz)/reachAt))
+  return {group,update(dt,time){
+    // The wide reveal would otherwise show it hanging over the keep.
+    group.visible=dt>-4.2&&time<strikeClear
+    if(!group.visible)return
+    spin.quaternion.setFromAxisAngle(across,omega*dt)
+  }}
+}
+
 export function extraFor(scene:T.Scene,soft:T.Texture,index:number):Extra|null{
   if(FIREWORKS.has(index))return firework(scene,soft,index)
   if(BAT.has(index))return bat(scene,index)
   if(SEESAW.has(index))return seesaw(scene,soft,index)
   if(GLOVE.has(index))return glove(scene,soft,index)
+  if(SLING.has(index))return slingshot(scene,soft,index)
+  if(CANNON.has(index))return cannon(scene,soft,index)
+  if(MILL.has(index))return windmill(scene,soft,index)
   return null
 }
